@@ -146,6 +146,7 @@ def _metric_to_json(metric: MetricSpec) -> dict:
         "cuped_covariate": metric.cuped_covariate,
         "denominator": metric.denominator,
         "winsorize_percentile": metric.winsorize_percentile,
+        "minimum_detectable_effect": metric.minimum_detectable_effect,
         "is_guardrail": metric.is_guardrail,
         "guardrail_margin": metric.guardrail_margin,
         "higher_is_better": metric.higher_is_better,
@@ -160,6 +161,7 @@ def _metric_from_json(payload: dict) -> MetricSpec:
         cuped_covariate=payload.get("cuped_covariate"),
         denominator=payload.get("denominator"),
         winsorize_percentile=payload.get("winsorize_percentile"),
+        minimum_detectable_effect=payload.get("minimum_detectable_effect"),
         is_guardrail=payload.get("is_guardrail", False),
         guardrail_margin=payload.get("guardrail_margin", 0.0),
         higher_is_better=payload.get("higher_is_better", True),
@@ -242,6 +244,13 @@ class Store:
             if metric.guardrail_margin < 0:
                 raise ValidationError(
                     f"guardrail_margin for '{metric.name}' must be >= 0"
+                )
+            if (
+                metric.minimum_detectable_effect is not None
+                and metric.minimum_detectable_effect <= 0
+            ):
+                raise ValidationError(
+                    f"minimum_detectable_effect for '{metric.name}' must be > 0"
                 )
             if metric.is_guardrail and metric.kind is MetricKind.RATIO:
                 # Non-inferiority on a ratio metric is well-defined, but

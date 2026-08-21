@@ -66,6 +66,12 @@ class MetricSpec:
     # metrics (revenue, session length) need it; leaving it None keeps
     # the raw metric.
     winsorize_percentile: float | None = None
+    # Relative effect the team wants to be able to detect — the practical
+    # significance threshold. A flat result only means "no effect" once
+    # the experiment could actually have seen a change this big;
+    # until then it means "not yet". None falls back to
+    # analysis.DEFAULT_TARGET_MDE.
+    minimum_detectable_effect: float | None = None
     # Guardrails are tested for non-inferiority against a margin instead
     # of for a significant difference — see stats.guardrails.
     is_guardrail: bool = False
