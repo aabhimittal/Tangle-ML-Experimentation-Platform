@@ -251,6 +251,29 @@ def test_report_segments_by_a_stored_attribute(client):
     assert {s["value"] for s in analysis["segments"]} == {"ios", "android"}
 
 
+def test_api_rejects_non_finite_and_empty_events(client):
+    """A JSON client can send Infinity; SQLite would store NaN as NULL and
+    lose it silently, so the boundary rejects it."""
+    # NaN and Infinity are not valid JSON, but plenty of encoders emit
+    # them anyway, so they arrive as raw literals rather than via json=.
+    for literal in ("NaN", "Infinity", "-Infinity"):
+        response = client.post(
+            "/events",
+            content=(
+                '{"events": [{"unit_id": "u1", "metric": "rev", '
+                f'"value": {literal}}}]}}'
+            ),
+            headers={"content-type": "application/json"},
+        )
+        assert response.status_code == 422
+    assert (
+        client.post(
+            "/events", json={"events": [{"unit_id": "", "metric": "rev", "value": 1.0}]}
+        ).status_code
+        == 422
+    )
+
+
 def test_event_idempotency_over_the_api(client):
     events = [
         {"unit_id": "u1", "metric": "revenue", "value": 10.0, "event_key": "o1"},

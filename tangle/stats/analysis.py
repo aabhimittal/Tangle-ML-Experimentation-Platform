@@ -36,7 +36,6 @@ Then across the report as a whole:
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -314,18 +313,15 @@ class ExperimentAnalyzer:
         outliers = None
         cap = None
         if spec.kind is MetricKind.CONTINUOUS:
-            outliers = diagnose(y_c + y_t)
+            # Diagnostics always describe the *raw* metric — the point is
+            # to show what the cap is protecting against, so they are
+            # computed before winsorizing and told the cap afterwards.
+            raw = y_c + y_t
             if spec.winsorize_percentile is not None:
                 y_c, y_t, cap = winsorize_groups(
                     y_c, y_t, spec.winsorize_percentile
                 )
-                outliers = diagnose(
-                    self._unit_values(
-                        spec.name, control_units + treatment_units, spec.kind,
-                        since, until,
-                    ),
-                    cap=cap,
-                )
+            outliers = diagnose(raw, cap=cap)
 
         cuped_applied = False
         if spec.kind is MetricKind.CONTINUOUS and spec.cuped_covariate:

@@ -21,6 +21,7 @@ Design notes:
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 import threading
 from dataclasses import dataclass
@@ -530,6 +531,17 @@ class Store:
         """
         if not events:
             return IngestResult(0, 0)
+        for event in events:
+            # SQLite has no NaN: it stores one as NULL, which SUM() then
+            # skips. A producer bug would silently drop data instead of
+            # being caught, so reject non-finite values at the boundary.
+            if not math.isfinite(event.value):
+                raise ValidationError(
+                    f"metric '{event.metric}' for unit '{event.unit_id}' has a "
+                    f"non-finite value ({event.value})"
+                )
+            if not event.unit_id or not event.metric:
+                raise ValidationError("metric events need a unit_id and a metric")
         accepted = 0
         with self._lock:
             for event in events:

@@ -53,7 +53,6 @@ def test_different_salts_give_different_schedules():
 
 
 def test_schedule_split_is_balanced_over_many_intervals():
-    config = SwitchbackConfig(interval_seconds=60)
     variants = [
         interval_variant("salt", i, WEIGHTS) for i in range(4000)
     ]

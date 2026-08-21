@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from tangle.core.models import ExperimentStatus, MetricKind
 
@@ -140,8 +140,12 @@ class AllocationOut(BaseModel):
 
 
 class MetricEventIn(BaseModel):
-    unit_id: str
-    metric: str
+    # allow_inf_nan=False: SQLite stores NaN as NULL and SUM() then skips
+    # it, so a bad value would silently vanish instead of being caught.
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    unit_id: str = Field(min_length=1)
+    metric: str = Field(min_length=1)
     value: float = 1.0
     timestamp: float | None = None
     # Idempotency key: send one and a redelivered batch is absorbed

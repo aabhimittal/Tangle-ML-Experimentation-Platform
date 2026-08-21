@@ -6,6 +6,8 @@ production points at a file path — no global state.
 
 from __future__ import annotations
 
+import math
+
 from fastapi import FastAPI, HTTPException, Query
 
 from tangle.api import schemas
@@ -38,6 +40,23 @@ _ERROR_CODES = {
     StateError: 409,
     CapacityError: 409,
 }
+
+
+def _json_safe(value):
+    """Recursively replace values the JSON encoder would choke on.
+
+    Non-finite floats and arbitrary exception objects both turn up inside
+    pydantic validation errors.
+    """
+    if isinstance(value, float):
+        return value if math.isfinite(value) else repr(value)
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, (str, int, bool, type(None))):
+        return value
+    return str(value)
 
 
 def _experiment_out(exp: Experiment) -> schemas.ExperimentOut:
@@ -210,6 +229,7 @@ def create_app(store: Store | None = None) -> FastAPI:
     app = FastAPI(title="Tangle", version="0.1.0")
     app.state.store = store
 
+    from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse
     from tangle.exceptions import TangleError
 
@@ -219,6 +239,20 @@ def create_app(store: Store | None = None) -> FastAPI:
             if isinstance(exc, cls):
                 return JSONResponse(status_code=code, content={"detail": str(exc)})
         return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_errors(request, exc: RequestValidationError):
+        """Return a 422 that can actually be serialized.
+
+        A validation error echoes the offending input back to the client.
+        When that input is a NaN or an Infinity — which plenty of JSON
+        encoders emit even though the spec forbids them — the default
+        handler cannot encode its own error response and the request
+        fails with a 500 instead of the 422 it earned.
+        """
+        return JSONResponse(
+            status_code=422, content={"detail": _json_safe(exc.errors())}
+        )
 
     # -------------------------- experiments ---------------------------
 
