@@ -57,10 +57,19 @@ class MetricEventIn(BaseModel):
     metric: str
     value: float = 1.0
     timestamp: float | None = None
+    # Idempotency key: send one and a redelivered batch is absorbed
+    # rather than double-counted.
+    event_key: str | None = None
 
 
 class MetricEventBatch(BaseModel):
     events: list[MetricEventIn]
+
+
+class IngestOut(BaseModel):
+    accepted: int
+    duplicates: int
+    submitted: int
 
 
 class TestResultOut(BaseModel):

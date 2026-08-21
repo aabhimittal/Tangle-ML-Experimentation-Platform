@@ -188,18 +188,24 @@ def create_app(store: Store | None = None) -> FastAPI:
 
     # ---------------------------- events ------------------------------
 
-    @app.post("/events", status_code=202)
+    @app.post("/events", status_code=202, response_model=schemas.IngestOut)
     def ingest_events(body: schemas.MetricEventBatch):
         events = [
             MetricEvent(
                 unit_id=e.unit_id,
                 metric=e.metric,
                 value=e.value,
+                event_key=e.event_key,
                 **({"timestamp": e.timestamp} if e.timestamp is not None else {}),
             )
             for e in body.events
         ]
-        return {"ingested": store.record_metric_events(events)}
+        result = store.record_metric_events(events)
+        return schemas.IngestOut(
+            accepted=result.accepted,
+            duplicates=result.duplicates,
+            submitted=result.submitted,
+        )
 
     # ---------------------------- results -----------------------------
 

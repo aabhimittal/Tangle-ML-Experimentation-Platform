@@ -62,7 +62,7 @@ def test_full_experiment_flow(client):
         if rng.random() < cr:
             events.append({"unit_id": uid, "metric": "purchase", "value": 1.0})
     r = client.post("/events", json={"events": events})
-    assert r.status_code == 202 and r.json()["ingested"] == len(events)
+    assert r.status_code == 202 and r.json()["accepted"] == len(events)
 
     report = client.get(f"/experiments/{exp['id']}/results").json()
     assert report["trustworthy"]
