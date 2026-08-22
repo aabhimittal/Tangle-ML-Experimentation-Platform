@@ -34,6 +34,10 @@ class MetricKind(str, Enum):
     # Continuous value: each unit contributes a sum of event values (e.g.
     # revenue per user), analyzed with Welch's t-test.
     CONTINUOUS = "continuous"
+    # Ratio of two per-unit sums (clicks/impressions). The analysis unit
+    # differs from the randomization unit, so it needs delta-method
+    # variance rather than a plain t-test; see stats.ratio.
+    RATIO = "ratio"
 
 
 class RunStatus(str, Enum):
@@ -56,6 +60,34 @@ class MetricSpec:
     kind: MetricKind
     # Optional pre-experiment covariate metric used for CUPED adjustment.
     cuped_covariate: str | None = None
+    # RATIO only: the metric supplying the per-unit denominator.
+    denominator: str | None = None
+    # Cap values at this pooled percentile before testing. Heavy-tailed
+    # metrics (revenue, session length) need it; leaving it None keeps
+    # the raw metric.
+    winsorize_percentile: float | None = None
+    # Relative effect the team wants to be able to detect — the practical
+    # significance threshold. A flat result only means "no effect" once
+    # the experiment could actually have seen a change this big;
+    # until then it means "not yet". None falls back to
+    # analysis.DEFAULT_TARGET_MDE.
+    minimum_detectable_effect: float | None = None
+    # Guardrails are tested for non-inferiority against a margin instead
+    # of for a significant difference — see stats.guardrails.
+    is_guardrail: bool = False
+    # Tolerated degradation, relative to the control mean (0.01 = 1%).
+    guardrail_margin: float = 0.0
+    # Orientation: False for latency, crash rate, unsubscribes.
+    higher_is_better: bool = True
+
+    @property
+    def analysis_metrics(self) -> list[str]:
+        """Every event metric this spec reads."""
+        names = [self.name]
+        for extra in (self.denominator, self.cuped_covariate):
+            if extra:
+                names.append(extra)
+        return names
 
 
 @dataclass
@@ -75,9 +107,22 @@ class Experiment:
     bucket_start: float = 0.0
     bucket_end: float = 0.0
     salt: str = field(default_factory=lambda: uuid.uuid4().hex)
+    # Eligibility rule (see assignment.targeting). None targets everyone.
+    targeting: dict | None = None
     created_at: float = field(default_factory=now)
     started_at: float | None = None
     stopped_at: float | None = None
+
+    @property
+    def analysis_end(self) -> float | None:
+        """Upper bound for outcome events.
+
+        Once an experiment stops, its report must stop moving. Late
+        events keep arriving for days afterwards — retries, batch
+        uploads, offline clients — and letting them accumulate means a
+        conclusion that quietly changes after the decision was made.
+        """
+        return self.stopped_at
 
     @property
     def control_key(self) -> str:
@@ -105,6 +150,11 @@ class MetricEvent:
     metric: str
     value: float
     timestamp: float = field(default_factory=now)
+    # Producer-supplied idempotency key. When set, the store accepts the
+    # event at most once, so an at-least-once pipeline redelivering a
+    # batch cannot double-count it. When absent, repeats are kept — a
+    # unit really can trigger the same metric twice.
+    event_key: str | None = None
 
 
 @dataclass

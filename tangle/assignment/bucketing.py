@@ -43,6 +43,23 @@ def unit_hash(salt: str, unit_id: str) -> float:
     return _uniform(f"tangle:variant:{salt}:{unit_id}")
 
 
+def choose_variant(draw: float, weights: dict[str, float]) -> str:
+    """Pick a variant from a uniform draw and normalized weights.
+
+    Shared by unit assignment, switchback intervals, and bandit
+    allocation so all three inherit the same boundary handling.
+    """
+    if not weights:
+        raise ValueError("cannot choose a variant from an empty weight map")
+    cumulative = 0.0
+    for key, weight in weights.items():
+        cumulative += weight
+        if draw < cumulative:
+            return key
+    # Guard against float round-off on the last boundary.
+    return list(weights)[-1]
+
+
 def assign(experiment: Experiment, unit_id: str) -> str | None:
     """Return the variant key for a unit, or None if the unit is not in the
     experiment (outside its layer slice).
@@ -52,13 +69,6 @@ def assign(experiment: Experiment, unit_id: str) -> str | None:
     position = layer_bucket(experiment.layer, unit_id)
     if not (experiment.bucket_start <= position < experiment.bucket_end):
         return None
-
-    draw = unit_hash(experiment.salt, unit_id)
-    cumulative = 0.0
-    weights = experiment.variant_weights()
-    for key, weight in weights.items():
-        cumulative += weight
-        if draw < cumulative:
-            return key
-    # Guard against float round-off on the last boundary.
-    return list(weights)[-1]
+    return choose_variant(
+        unit_hash(experiment.salt, unit_id), experiment.variant_weights()
+    )

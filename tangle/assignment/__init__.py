@@ -1,3 +1,3 @@
-from tangle.assignment.bucketing import assign, layer_bucket, unit_hash
+from tangle.assignment.bucketing import assign, choose_variant, layer_bucket
 
-__all__ = ["assign", "layer_bucket", "unit_hash"]
+__all__ = ["assign", "choose_variant", "layer_bucket"]

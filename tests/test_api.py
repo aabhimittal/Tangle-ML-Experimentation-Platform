@@ -58,11 +58,15 @@ def test_full_experiment_flow(client):
             f"/experiments/{exp['id']}/assignment", params={"unit_id": uid}
         ).json()
         assert again["variant"] == a["variant"]
-        cr = 0.14 if a["variant"] == "treatment" else 0.10
+        # The experiment's salt is a random UUID, so which units land in
+        # which arm differs every run. The effect is sized well clear of
+        # the significance boundary so the assertion below does not
+        # depend on that draw.
+        cr = 0.20 if a["variant"] == "treatment" else 0.10
         if rng.random() < cr:
             events.append({"unit_id": uid, "metric": "purchase", "value": 1.0})
     r = client.post("/events", json={"events": events})
-    assert r.status_code == 202 and r.json()["ingested"] == len(events)
+    assert r.status_code == 202 and r.json()["accepted"] == len(events)
 
     report = client.get(f"/experiments/{exp['id']}/results").json()
     assert report["trustworthy"]
